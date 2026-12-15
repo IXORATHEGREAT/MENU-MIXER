@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b9ab9b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -54,6 +55,7 @@
   * { box-sizing: border-box; }
 
   html, body { height: 100%; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
   body {
     margin: 0;
     font-family: var(--font-ui);
@@ -72,6 +74,9 @@
     flex-direction: column;
     overflow: hidden;
     position: relative;
+    height: 100vh;
+    height: 100dvh;
+    overscroll-behavior: none;
   }
   /* window-light shadows + soft iridescent blobs behind the glass */
   body::before {
@@ -91,7 +96,7 @@
   header {
     position: relative;
     flex-shrink: 0;
-    padding: 10px 20px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px;
     text-align: center;
     border-bottom: 1px solid var(--border);
     background: var(--glass);
@@ -135,7 +140,7 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    padding: 14px 20px 20px;
+    padding: 14px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   }
 
   .panel {
@@ -337,6 +342,7 @@
     position: fixed;
     top: 0; left: 0;
     height: 100vh;
+    height: 100dvh;
     width: 460px;
     max-width: 92vw;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.38));
@@ -446,16 +452,6 @@
                 0 0 14px color-mix(in srgb, var(--accent) 40%, transparent);
   }
 
-  @media (max-width: 600px) {
-    .cal-toolbar { gap: 6px; }
-    .seg button { padding: 6px 10px; font-size: var(--fs-small); }
-    input[type="text"], input[type="number"], input[type="password"], select { font-size: 16px; } /* stops iOS zoom-on-focus */
-    header h1 { font-size: 1.45rem; }
-    .cal-label { font-size: 1.25rem; }
-    .btn { padding: 7px 12px; font-size: var(--fs-small); }
-    .nav-btn { padding: 6px 11px; font-size: var(--fs-small); }
-    .panel { border-radius: 22px; }
-  }
 
   #calBody {
     flex: 1;
@@ -652,13 +648,16 @@
     transition: padding-bottom 0.25s ease;
   }
   .day-scroll::-webkit-scrollbar { display: none; }
-  .day-view.drawer-open .day-scroll { padding-bottom: 40vh; }
+  .day-view.drawer-open .day-scroll { padding-bottom: 40vh; padding-bottom: 42dvh; }
 
   .day-scroll h3 { margin: 0 0 8px; font-family: var(--font-display); font-weight: 400; font-size: var(--fs-h2); letter-spacing: -0.01em; }
   .day-count { margin: 0 0 14px; color: var(--muted); font-size: var(--fs-ui); font-weight: 500; }
   .day-actions { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
   .empty { color: var(--muted); font-size: var(--fs-ui); margin: 6px 0; }
 
+  .day-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+  .day-top .day-status { margin: 0; }
+  .btn.small { padding: 5px 14px; font-size: var(--fs-small); }
   .day-status {
     display: inline-block;
     font-size: var(--fs-micro);
@@ -821,9 +820,36 @@
   .add-dish-row .btn { flex-shrink: 0; }
 
   /* drag & drop */
-  .drag-item { cursor: grab; user-select: none; touch-action: none; }
+  /* Drag items only exist while the day view is in edit mode. On touch the page can still scroll
+     (pan-y); a drag starts after a short press-and-hold, see makeDraggable(). */
+  .drag-item {
+    cursor: grab; user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none; touch-action: pan-y;
+  }
   .drag-item:active { cursor: grabbing; }
+  .drag-item.drag-armed { transform: scale(1.02); box-shadow: 0 0 0 2px var(--accent), var(--shadow-md); }
   .dragging-source { opacity: 0.28; }
+  body.dragging, body.dragging * { touch-action: none !important; }
+
+  /* grip dots: the visible hint that a row can be dragged in edit mode */
+  .menu-list li.drag-item::before {
+    content: ""; flex: 0 0 10px; height: 15px; margin-right: -2px;
+    background: radial-gradient(circle, var(--muted) 1.3px, transparent 1.6px) 0 0 / 5px 5px;
+    opacity: 0.55;
+  }
+  .menu-grid .tile.drag-item { position: relative; }
+  .menu-grid .tile.drag-item::before {
+    content: ""; position: absolute; top: 9px; right: 10px; width: 10px; height: 15px;
+    background: radial-gradient(circle, var(--muted) 1.3px, transparent 1.6px) 0 0 / 5px 5px;
+    opacity: 0.55;
+  }
+
+  .edit-hint {
+    margin: 0 0 12px; padding: 9px 14px; border-radius: 14px;
+    font-size: var(--fs-small); line-height: 1.45; color: var(--accent-ink);
+    background: color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, 0.4));
+    border: 1px solid rgba(255, 255, 255, 0.7);
+  }
 
   .drag-ghost {
     position: fixed;
@@ -932,8 +958,9 @@
     font-size: var(--fs-small);
     font-weight: 600;
     cursor: grab;
-    user-select: none;
-    touch-action: none;
+    user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: pan-y;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -4px 6px -4px rgba(255, 255, 255, 0.8), 2px 4px 8px rgba(74, 56, 40, 0.14);
     transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease, opacity 0.15s ease;
   }
@@ -976,6 +1003,7 @@
   .modal-card {
     width: min(640px, 100%);
     max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
     overflow-y: auto;
     display: flex; flex-direction: column; gap: 14px;
     padding: 20px 22px 22px;
@@ -1013,7 +1041,7 @@
   .modal-actions .btn { flex: 1 1 auto; }
 
   .toast {
-    position: fixed; left: 50%; bottom: 28px; z-index: 300;
+    position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); z-index: 300;
     transform: translate(-50%, 16px);
     max-width: min(460px, calc(100vw - 32px));
     padding: 11px 20px; border-radius: 999px; text-align: center;
@@ -1066,6 +1094,132 @@
     .log-row { grid-template-columns: auto 1fr; }
     .log-msg { grid-column: 1 / -1; }
   }
+
+  .nav-chev { display: none; font-size: 1.15rem; line-height: 1; }
+
+  /* ===== touch devices: bigger tap targets, no sticky hover ===== */
+  @media (pointer: coarse) {
+    .btn, .nav-btn, .menu-btn { min-height: 40px; }
+    .seg button { min-height: 36px; }
+    .remove-inline { min-height: 32px; padding: 6px 12px; }
+    .icon-btn { width: 40px; height: 40px; }
+    .drawer-pill { padding: 9px 14px; }
+    .drawer-head { min-height: 46px; }
+    .add-here { min-height: 42px; }
+    .item-row .icon-btn.remove { height: 42px; }
+    .check { min-height: 42px; }
+  }
+  @media (hover: none) {
+    .day-cell:hover, .menu-grid .tile:hover, .drawer-pill:hover { transform: none; }
+  }
+
+  /* ===== tablets and small laptops: week view becomes a vertical list ===== */
+  @media (max-width: 820px) {
+    .week {
+      grid-template-columns: 1fr;
+      grid-auto-rows: min-content;
+      align-content: start;
+      gap: 8px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 6px;
+    }
+    .week-col { overflow: visible; flex-shrink: 0; }
+    .week-head { justify-content: flex-start; align-items: baseline; gap: 10px; }
+    .week-list {
+      overflow: visible; flex: none;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 6px;
+    }
+    .week-empty { text-align: left; padding: 4px 8px; grid-column: 1 / -1; }
+    .chip.week { min-height: 0; }
+  }
+
+  /* ===== phones ===== */
+  @media (max-width: 600px) {
+    header { padding: calc(7px + env(safe-area-inset-top, 0px)) 12px 7px; }
+    header h1 { font-size: 1.35rem; }
+    .menu-btn { left: 10px; padding: 7px 14px; }
+    .app { padding: 8px 8px calc(10px + env(safe-area-inset-bottom, 0px)); }
+    .panel { border-radius: 22px; padding: 10px; }
+
+    /* toolbar: [<] date [>] / view switch / Today Export Generate */
+    .cal-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center; }
+    .cal-nav, .cal-actions { display: contents; }
+    #prevBtn   { order: 1; flex: 0 0 auto; }
+    .cal-label { order: 2; flex: 1 1 0; min-width: 0; text-align: center; font-size: 1.2rem; line-height: 1.15; }
+    #nextBtn   { order: 3; flex: 0 0 auto; }
+    #viewSeg   { order: 4; flex: 1 0 100%; display: flex; }
+    #viewSeg button { flex: 1; }
+    #todayBtn  { order: 5; flex: 1 1 0; }
+    #exportBtn { order: 6; flex: 1 1 0; }
+    #rerollBtn { order: 7; flex: 1 1 0; }
+    #prevBtn, #nextBtn { padding: 6px 12px; min-width: 44px; }
+    .nav-chev { display: inline; }
+    .nav-txt { display: none; }
+    .btn { padding: 7px 10px; font-size: var(--fs-small); }
+    .nav-btn { font-size: var(--fs-small); }
+    .seg button { padding: 6px 10px; font-size: var(--fs-small); }
+    input[type="text"], input[type="number"], input[type="password"], select { font-size: 16px; } /* stops iOS zoom-on-focus */
+
+    /* heavy blur on every tile makes scrolling janky on phones */
+    .menu-list, .menu-grid .tile, .day-cell, .week-col, .seg, .menu-btn, .icon-btn, .nav-btn,
+    .btn.ghost, .check, .remove-inline {
+      backdrop-filter: none; -webkit-backdrop-filter: none;
+    }
+
+    /* month */
+    .weekday-row { gap: 4px; margin-bottom: 4px; }
+    .month-grid { gap: 4px; }
+    .day-cell { padding: 4px 2px; gap: 4px; border-radius: 12px; }
+    .day-num { font-size: clamp(1.1rem, 5.6vw, 1.5rem); }
+    .day-dot { width: 7px; height: 7px; }
+
+    /* week */
+    .week-list { grid-template-columns: 1fr 1fr; }
+    .week-col { border-radius: 16px; padding: 6px; }
+
+    /* day */
+    .day-scroll { padding: 0 2px 84px; }
+    .day-scroll h3 { display: none; }       /* the date is already in the toolbar */
+    .day-count { margin-bottom: 10px; }
+    .menu-list { padding: 4px; border-radius: 16px; }
+    .menu-list li { padding: 8px 10px; gap: 8px; }
+    .li-main { font-size: var(--fs-body); overflow-wrap: anywhere; }
+    /* edit mode: the dish name gets the full width, Leftover/Remove sit on a line below it */
+    .menu-list li.drag-item { flex-wrap: wrap; justify-content: flex-start; row-gap: 6px; }
+    .menu-list li.drag-item .li-main { flex: 1 1 0; min-width: calc(100% - 28px); }
+    .menu-list li.drag-item .remove-inline:first-of-type,
+    .menu-list li.drag-item .carry-inline { margin-left: 18px; }
+    .menu-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+    .menu-grid .tile { min-height: 64px; padding: 8px; border-radius: 16px; }
+    .day-actions { gap: 6px; }
+    .day-actions .btn { flex: 1 1 calc(50% - 6px); }
+    .add-dish-box { padding: 10px; border-radius: 16px; }
+
+    /* dishes drawer */
+    .dish-drawer { max-height: 52%; border-radius: 22px 22px 0 0; }
+    .dish-drawer-head { padding: 12px 14px 8px; }
+    .drawer-list { padding: 8px 14px 72px; }
+    .drawer-tab { right: 10px; bottom: 10px; padding: 11px 20px; }
+    .day-view.drawer-open .day-scroll { padding-bottom: 46dvh; }
+
+    /* side drawer, modals */
+    .side-drawer { width: 100%; max-width: 100%; border-radius: 0; }
+    .side-drawer-header { padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px; }
+    .side-drawer-content { padding: 14px 14px calc(24px + env(safe-area-inset-bottom, 0px)); }
+    .modal { padding: 10px; align-items: flex-end; }
+    .modal-card { padding: 16px; border-radius: 24px; gap: 12px; }
+    .modal-options .field { flex: 1 1 100%; }
+    .export-canvas { height: min(40vh, 340px); }
+    .modal-actions .btn { flex: 1 1 calc(50% - 8px); }
+    .toast { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+    .credits { padding: 14px; }
+  }
+  @media (max-width: 400px) {
+    .settings { grid-template-columns: 1fr; }
+    .cal-label { font-size: 1.1rem; }
+  }
 </style>
 </head>
 <body>
@@ -1079,9 +1233,9 @@
   <section class="panel calendar-panel">
     <div class="cal-toolbar">
       <div class="cal-nav">
-        <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous">Prev</button>
+        <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous"><span class="nav-chev" aria-hidden="true">&#8249;</span><span class="nav-txt">Prev</span></button>
         <button class="btn ghost" id="todayBtn" type="button">Today</button>
-        <button class="nav-btn" id="nextBtn" type="button" aria-label="Next">Next</button>
+        <button class="nav-btn" id="nextBtn" type="button" aria-label="Next"><span class="nav-txt">Next</span><span class="nav-chev" aria-hidden="true">&#8250;</span></button>
       </div>
       <div class="cal-label" id="calLabel"></div>
       <div class="cal-actions">
@@ -2224,6 +2378,16 @@
 
   /* ---------------- dishes drawer (day view) ---------------- */
 
+  function isTouchUI() {
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  }
+
+  function editHintText() {
+    return isTouchUI()
+      ? 'Edit mode: press and hold a dish, then drag it to move it. Tap “Dishes” to add more, or drop a dish on the drawer to remove it.'
+      : 'Edit mode: drag a dish to move it. Open “Dishes” to drag more in, or drop a dish on the drawer to remove it.';
+  }
+
   function setDrawerOpen(open) {
     dishDrawerOpen = open;
     const dv = calBody.querySelector('.day-view');
@@ -2248,7 +2412,9 @@
     title.textContent = 'Dishes';
     const sub = document.createElement('div');
     sub.className = 'dish-drawer-sub';
-    sub.textContent = 'Drag a dish onto the menu. Drop a menu item here to remove it.';
+    sub.textContent = isTouchUI()
+      ? 'Press and hold a dish, then drag it onto the menu. Drop a menu item here to remove it.'
+      : 'Drag a dish onto the menu. Drop a menu item here to remove it.';
     left.append(title, sub);
 
     head.appendChild(left);
@@ -2313,45 +2479,111 @@
 
   let drag = null;
 
+  const HOLD_MS = 280;          // touch: press-and-hold time before a drag starts
+  const HOLD_SLOP = 9;          // touch: moving further than this before the hold = the user is scrolling
+  const TOUCH_LIFT = 44;        // touch: the dragged chip floats above the finger so it stays visible
+  let dragLock = false;         // true while a touch drag is armed/active: blocks page scrolling
+
+  // Non-passive on purpose: once a touch drag has started, the page must not scroll under the finger.
+  document.addEventListener('touchmove', e => {
+    if (dragLock && e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  function dragAllowed() {
+    return editMode && CAL.view === 'day';
+  }
+
   function clearAllDropHighlight() {
     document.querySelectorAll('.drop-target, .drop-invalid, .drop-remove').forEach(el => {
       el.classList.remove('drop-target', 'drop-invalid', 'drop-remove');
     });
   }
 
+  /* Drag and drop is only wired up while the day view is in edit mode (see renderDay).
+     Mouse: drag after moving 5px. Touch/pen: press and hold, then drag; a quick swipe scrolls the page. */
   function makeDraggable(el, payload) {
+    if (!dragAllowed()) return;
     el.classList.add('drag-item');
+    el.addEventListener('contextmenu', ev => { if (dragAllowed()) ev.preventDefault(); });
     el.addEventListener('pointerdown', ev => {
+      if (!dragAllowed() || drag) return;
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-      if (ev.target.closest('button')) return;
+      if (ev.target.closest('button, input, select, textarea')) return;
+
+      const isTouch = ev.pointerType !== 'mouse';
+      const pid = ev.pointerId;
       const rect = el.getBoundingClientRect();
       const startX = ev.clientX;
       const startY = ev.clientY;
+      let lastX = startX, lastY = startY;
       let started = false;
+      let timer = null;
+
+      function begin() {
+        started = true;
+        beginDrag(el, payload, lastX, lastY, rect, isTouch);
+        if (!drag) { started = false; cleanup(); }
+      }
+
+      function cleanup() {
+        clearTimeout(timer);
+        timer = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        el.classList.remove('drag-armed');
+        dragLock = false;
+      }
 
       function onMove(e) {
+        if (e.pointerId !== pid) return;
+        lastX = e.clientX; lastY = e.clientY;
         if (!started) {
-          if (Math.hypot(e.clientX - startX, e.clientY - startY) < 5) return;
-          started = true;
-          beginDrag(el, payload, startX, startY, rect);
+          const dist = Math.hypot(lastX - startX, lastY - startY);
+          if (isTouch) {
+            // moved before the hold finished: this is a scroll gesture, not a drag
+            if (dist > HOLD_SLOP) cleanup();
+            return;
+          }
+          if (dist < 5) return;
+          begin();
+          if (!started) return;
         }
         moveDrag(e);
       }
 
       function onUp(e) {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
-        if (started) endDrag(e);
+        if (e.pointerId !== pid) return;
+        const was = started;
+        cleanup();
+        if (was) endDrag(e, false);
+      }
+
+      function onCancel(e) {
+        if (e.pointerId !== pid) return;
+        const was = started;
+        cleanup();
+        if (was) endDrag(e, true);   // a cancelled gesture never drops anything
       }
 
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
+      window.addEventListener('pointercancel', onCancel);
+
+      if (isTouch) {
+        timer = setTimeout(() => {
+          timer = null;
+          dragLock = true;
+          el.classList.add('drag-armed');
+          if (navigator.vibrate) { try { navigator.vibrate(12); } catch (_) {} }
+          begin();
+        }, HOLD_MS);
+      }
     });
   }
 
-  function beginDrag(el, payload, startX, startY, rect) {
+  function beginDrag(el, payload, startX, startY, rect, isTouch) {
+    if (!dragAllowed()) return;
     const key = toKey(CAL.cursor);
     const id = payload.kind === 'dish' ? payload.itemId : payload.entryId;
     const item = state.items.find(i => i.id === id);
@@ -2363,15 +2595,17 @@
     document.body.appendChild(ghost);
     const gw = ghost.offsetWidth;
     const gh = ghost.offsetHeight;
-    ghost.style.transform = `translate(${startX - gw / 2}px, ${startY - gh / 2}px) scale(1.04)`;
+    const lift = isTouch ? TOUCH_LIFT : 0;
+    ghost.style.transform = `translate(${startX - gw / 2}px, ${startY - lift - gh / 2}px) scale(1.04)`;
 
+    el.classList.remove('drag-armed');
     el.classList.add('dragging-source');
     document.body.classList.add('dragging');
 
     drag = {
       payload, item, key, sourceEl: el, ghost,
-      gw, gh, srcRect: rect,
-      x: startX, y: startY,
+      gw, gh, srcRect: rect, lift,
+      x: startX, y: startY - lift,
       zoneEl: null, hlEl: null, sectionKey: null,
       valid: false, roleCandidate: null
     };
@@ -2379,14 +2613,60 @@
     moveDrag({ clientX: startX, clientY: startY });
   }
 
+  /* Edge auto-scroll so a long menu can be reached while dragging (needed on phones). */
+  let autoRaf = 0;
+  let autoVel = 0;
+  let autoSince = 0;
+  const AUTO_DWELL_MS = 220;    // only scroll once the finger lingers at an edge, not on a quick pass-through
+
+  function setAutoScroll(vel) {
+    if (!vel) { autoVel = 0; autoSince = 0; return; }
+    if (!autoVel) autoSince = performance.now();
+    autoVel = vel;
+    if (!autoRaf) autoRaf = requestAnimationFrame(autoTick);
+  }
+
+  function autoTick() {
+    autoRaf = 0;
+    if (!drag || !autoVel) return;
+    if (performance.now() - autoSince < AUTO_DWELL_MS) {
+      autoRaf = requestAnimationFrame(autoTick);
+      return;
+    }
+    const sc = calBody.querySelector('.day-scroll');
+    if (!sc) return;
+    const before = sc.scrollTop;
+    sc.scrollTop = before + autoVel;
+    // re-evaluate the drop target under the (stationary) finger; this re-arms auto-scroll if still needed
+    moveDrag({ clientX: drag.x, clientY: drag.y + drag.lift });
+  }
+
+  function computeAutoScroll(rawY) {
+    const sc = calBody.querySelector('.day-scroll');
+    if (!sc) return 0;
+    const r = sc.getBoundingClientRect();
+    const dr = calBody.querySelector('.dish-drawer.open');
+    const visibleBottom = dr ? dr.getBoundingClientRect().top : r.bottom;
+    const edge = 64;
+    if (rawY >= r.top && rawY < r.top + edge) {
+      return -Math.max(2, Math.round(((r.top + edge - rawY) / edge) * 16));
+    }
+    if (rawY > visibleBottom - edge && rawY < visibleBottom) {
+      return Math.max(2, Math.round(((rawY - (visibleBottom - edge)) / edge) * 16));
+    }
+    return 0;
+  }
+
   function moveDrag(e) {
     if (!drag) return;
+    const rawY = e.clientY;
     const x = e.clientX;
-    const y = e.clientY;
+    const y = rawY - drag.lift;     // the point the chip (and the drop target) is measured at
     drag.x = x;
     drag.y = y;
     drag.ghost.style.transform =
       `translate(${x - drag.gw / 2}px, ${y - drag.gh / 2}px) scale(1.05) rotate(-0.6deg)`;
+    setAutoScroll(computeAutoScroll(rawY));
 
     const under = document.elementFromPoint(x, y);
     const drawerEl = under ? under.closest('.dish-drawer') : null;
@@ -2444,17 +2724,21 @@
     }
   }
 
-  function endDrag(e) {
+  function endDrag(e, cancelled) {
     if (!drag) return;
     const d = drag;
     drag = null;
+    autoVel = 0;
+    autoSince = 0;
+    if (autoRaf) { cancelAnimationFrame(autoRaf); autoRaf = 0; }
+    if (cancelled || !dragAllowed()) d.valid = false;
 
     document.body.classList.remove('dragging');
     d.sourceEl.classList.remove('dragging-source');
     clearAllDropHighlight();
 
-    const x = (e && typeof e.clientX === 'number') ? e.clientX : d.x;
-    const y = (e && typeof e.clientY === 'number') ? e.clientY : d.y;
+    const x = d.x;   // last measured drop point (already includes the touch lift)
+    const y = d.y;
 
     const g = d.ghost;
     if (!d.valid || !d.sectionKey) {
@@ -2982,12 +3266,20 @@
     generateDraft(toKey(CAL.cursor));
   });
 
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(max-width: 600px)');
+    const onMq = () => updateToolbar();
+    if (mq.addEventListener) mq.addEventListener('change', onMq);
+    else if (mq.addListener) mq.addListener(onMq);
+  }
+
   function updateToolbar() {
     const d = CAL.cursor;
+    const compact = window.matchMedia && window.matchMedia('(max-width: 600px)').matches;
     if (CAL.view === 'day') {
-      calLabel.textContent = d.toLocaleDateString(undefined, {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-      });
+      calLabel.textContent = d.toLocaleDateString(undefined, compact
+        ? { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }
+        : { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
     } else if (CAL.view === 'week') {
       const s = startOfWeek(d);
       const e = addDays(s, 6);
@@ -3229,7 +3521,7 @@
           tile.appendChild(rm);
         }
 
-        makeDraggable(tile, { kind: 'entry', entryId: e.id });
+        if (editable) makeDraggable(tile, { kind: 'entry', entryId: e.id });
         tile.style.animationDelay = ((delayOffset + i) * 40) + 'ms';
         grid.appendChild(tile);
       });
@@ -3269,7 +3561,7 @@
         li.appendChild(rm);
       }
 
-      makeDraggable(li, { kind: 'entry', entryId: e.id });
+      if (editable) makeDraggable(li, { kind: 'entry', entryId: e.id });
       li.style.animationDelay = ((delayOffset + i) * 40) + 'ms';
       ul.appendChild(li);
     });
@@ -3277,8 +3569,11 @@
   }
 
   function renderDay(date) {
+    // The dishes drawer and all drag and drop exist only in edit mode.
+    if (!editMode) dishDrawerOpen = false;
+
     const wrap = document.createElement('div');
-    wrap.className = 'day-view' + (dishDrawerOpen ? ' drawer-open' : '');
+    wrap.className = 'day-view' + (editMode && dishDrawerOpen ? ' drawer-open' : '');
 
     const scroll = document.createElement('div');
     scroll.className = 'day-scroll';
@@ -3299,16 +3594,25 @@
       const p = document.createElement('p');
       p.className = 'empty';
       p.textContent = state.items.length
-        ? 'No menu set for this day. Generate one, or drag a dish in from the Dishes drawer.'
+        ? (editMode
+            ? 'No menu set for this day yet.'
+            : 'No menu set for this day. Generate one, or tap “Edit menu” to build it by hand.')
         : 'Add some dishes in the Menu panel first.';
       scroll.appendChild(p);
 
       if (state.items.length) {
-        const drop = document.createElement('div');
-        drop.className = 'day-drop-empty';
-        drop.dataset.section = 'empty';
-        drop.textContent = 'Drop a dish here to start a menu';
-        scroll.appendChild(drop);
+        if (editMode) {
+          const hint = document.createElement('p');
+          hint.className = 'edit-hint';
+          hint.textContent = editHintText();
+          scroll.appendChild(hint);
+
+          const drop = document.createElement('div');
+          drop.className = 'day-drop-empty';
+          drop.dataset.section = 'empty';
+          drop.textContent = 'Drop a dish here to start a menu';
+          scroll.appendChild(drop);
+        }
 
         const bar = document.createElement('div');
         bar.className = 'day-actions';
@@ -3321,22 +3625,47 @@
           generateDraft(key);
         });
         bar.appendChild(gen);
+
+        const ed = document.createElement('button');
+        ed.type = 'button';
+        ed.className = 'btn ghost';
+        ed.textContent = editMode ? 'Done editing' : 'Edit menu';
+        ed.addEventListener('click', () => {
+          editMode = !editMode;
+          renderCalendar();
+        });
+        bar.appendChild(ed);
         scroll.appendChild(bar);
       }
 
       wrap.appendChild(scroll);
-      wrap.appendChild(buildDishDrawer(key, raw, usedIds));
-      wrap.appendChild(buildDrawerTab());
+      if (editMode && state.items.length) {
+        wrap.appendChild(buildDishDrawer(key, raw, usedIds));
+        wrap.appendChild(buildDrawerTab());
+      }
       return wrap;
     }
 
     const dirty = draftMenus.has(key);
     const saved = !!state.schedule[key];
 
+    // top row: draft/saved badge + a quick edit toggle (the bottom bar has one too, but it can be far down on a phone)
+    const topRow = document.createElement('div');
+    topRow.className = 'day-top';
     const status = document.createElement('p');
     status.className = 'day-status' + (dirty ? ' draft' : '');
     status.textContent = dirty ? 'Unsaved draft' : 'Saved menu';
-    scroll.appendChild(status);
+    topRow.appendChild(status);
+    const topEdit = document.createElement('button');
+    topEdit.type = 'button';
+    topEdit.className = 'btn ghost small';
+    topEdit.textContent = editMode ? 'Done editing' : 'Edit menu';
+    topEdit.addEventListener('click', () => {
+      editMode = !editMode;
+      renderCalendar();
+    });
+    topRow.appendChild(topEdit);
+    scroll.appendChild(topRow);
 
     const entries = sortedResolved(raw);
 
@@ -3344,6 +3673,13 @@
     count.className = 'day-count';
     count.textContent = entries.length + (entries.length === 1 ? ' dish' : ' dishes');
     scroll.appendChild(count);
+
+    if (editMode) {
+      const hint = document.createElement('p');
+      hint.className = 'edit-hint';
+      hint.textContent = editHintText();
+      scroll.appendChild(hint);
+    }
 
     if (!entries.length) {
       const p = document.createElement('p');
@@ -3534,8 +3870,10 @@
     scroll.appendChild(bar);
 
     wrap.appendChild(scroll);
-    wrap.appendChild(buildDishDrawer(key, raw, usedIds));
-    wrap.appendChild(buildDrawerTab());
+    if (editMode) {
+      wrap.appendChild(buildDishDrawer(key, raw, usedIds));
+      wrap.appendChild(buildDrawerTab());
+    }
 
     return wrap;
   }
