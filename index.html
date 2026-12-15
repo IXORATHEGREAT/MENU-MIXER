@@ -1457,18 +1457,35 @@
       body = JSON.stringify(body);
       headers['Content-Type'] = 'application/json';
     }
-    const res = await fetch('https://api.github.com' + path, {
-      method: opts.method || 'GET',
-      headers,
-      body
-    });
+    let res;
+    try {
+      // no-store: GitHub answers GETs with max-age=60, so without this a Pull can return stale data.
+      res = await fetch('https://api.github.com' + path, {
+        method: opts.method || 'GET',
+        headers,
+        body,
+        cache: 'no-store'
+      });
+    } catch (e) {
+      throw new Error('Could not reach GitHub. Check your internet connection and any ad or content blocker.');
+    }
     let data = null;
     try { data = await res.json(); } catch (e) {}
     if (!res.ok) {
-      const msg = (data && data.message) || ('HTTP ' + res.status);
-      throw new Error(msg);
+      const gh = (data && data.message) || ('HTTP ' + res.status);
+      let hint = '';
+      if (res.status === 401) hint = ' The token is invalid or expired. Create a new one.';
+      else if (res.status === 404) hint = ' Gist not found, or this token cannot see it. Use a classic token with the "gist" scope (fine-grained tokens cannot access gists) and a gist ID owned by the same account.';
+      else if (res.status === 403 || res.status === 429) hint = ' The token may lack the "gist" scope, or GitHub is rate-limiting you. Try again in a few minutes.';
+      throw new Error(gh + '.' + hint);
     }
     return data;
+  }
+
+  /* accepts a bare ID or a pasted gist URL (https://gist.github.com/user/<id>, with or without #fragment) */
+  function parseGistId(input) {
+    const m = String(input || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '').match(/([0-9a-f]{20,})(?:\/[0-9a-f]+)?(?:\.git)?$/i);
+    return m ? m[1] : String(input || '').trim();
   }
 
   function cloudPayload() {
@@ -1507,7 +1524,8 @@
     if (!file) throw new Error('No ' + GIST_FILE + ' in this gist yet');
     let content = file.content;
     if (file.truncated && file.raw_url) {
-      const r = await fetch(file.raw_url);
+      const r = await fetch(file.raw_url, { cache: 'no-store' });
+      if (!r.ok) throw new Error('Could not download the full cloud file (HTTP ' + r.status + ')');
       content = await r.text();
     }
     let data;
@@ -1515,6 +1533,7 @@
     applyCloudPayload(data);
     syncCfg.lastSync = Date.now();
     saveSyncCfg();
+    return data;
   }
 
   function queueCloudPush() {
@@ -1527,6 +1546,7 @@
         defaultSyncStatus();
       } catch (err) {
         setSyncStatus('Auto-sync failed: ' + err.message, true);
+        showToast('Cloud sync failed: ' + err.message);
       }
     }, 1200);
   }
@@ -1801,11 +1821,9 @@
     suppressPush = true;
     try {
       applyDataToState(data);
-      draftMenus.forEach((arr, k) => {
-        const filtered = arr.filter(e => state.items.some(i => i.id === e.id));
-        if (filtered.length) draftMenus.set(k, filtered);
-        else draftMenus.delete(k);
-      });
+      // The cloud copy wins: an old unsaved draft would otherwise hide the pulled menu for that day.
+      draftMenus.clear();
+      editMode = false;
       saveLocalOnly();
       applyTheme();
       syncSettingsUI();
@@ -2848,8 +2866,9 @@
 
     ghConnectBtn.addEventListener('click', async () => {
       const token = ghTokenEl.value.trim();
-      const gistId = ghGistEl.value.trim();
+      const gistId = parseGistId(ghGistEl.value);
       if (!token || !gistId) { setSyncStatus('Enter both token and gist ID.', true); return; }
+      ghGistEl.value = gistId;
       syncCfg.token = token;
       syncCfg.gistId = gistId;
       saveSyncCfg();
@@ -2866,11 +2885,16 @@
 
     ghPullBtn.addEventListener('click', async () => {
       if (!syncCfg.token || !syncCfg.gistId) { setSyncStatus('Connect first.', true); return; }
+      if (draftMenus.size && !confirm('You have unsaved menu drafts. Pulling replaces them with the cloud copy. Continue?')) return;
       setSyncStatus('Pulling from cloud...');
       try {
-        await pullFromCloud();
+        const data = await pullFromCloud();
         logEvent('data', 'Pulled data from GitHub Gist');
-        setSyncStatus('Pulled · ' + new Date(syncCfg.lastSync).toLocaleTimeString(), false);
+        const menus = Object.keys(state.schedule).length;
+        const when = data && data.updatedAt ? ' · cloud copy from ' + new Date(data.updatedAt).toLocaleString() : '';
+        const msg = 'Pulled ' + state.items.length + ' dishes, ' + menus + (menus === 1 ? ' saved menu' : ' saved menus') + when;
+        setSyncStatus(msg, false);
+        showToast(msg);
       } catch (err) {
         setSyncStatus('Error: ' + err.message, true);
       }
@@ -2882,7 +2906,13 @@
       try {
         logEvent('data', 'Pushed data to GitHub Gist');
         await pushToCloud();
-        setSyncStatus('Pushed · ' + new Date(syncCfg.lastSync).toLocaleTimeString(), false);
+        const menus = Object.keys(state.schedule).length;
+        const drafts = draftMenus.size
+          ? ' · ' + draftMenus.size + (draftMenus.size === 1 ? ' unsaved draft is' : ' unsaved drafts are') + ' NOT included, press Save menu first'
+          : '';
+        const msg = 'Pushed ' + state.items.length + ' dishes, ' + menus + (menus === 1 ? ' saved menu' : ' saved menus') + drafts;
+        setSyncStatus(msg, !!drafts);
+        showToast(msg);
       } catch (err) {
         setSyncStatus('Error: ' + err.message, true);
       }
