@@ -780,6 +780,13 @@
     transition: color 0.15s ease, background 0.15s ease;
   }
   .remove-inline:hover { color: var(--danger); background: var(--glass-3); }
+  .carry-inline:hover { color: var(--text); }
+  .carry-inline.on { color: var(--text); background: var(--glass-3); }
+  .carry-mark {
+    color: var(--muted); font-size: var(--fs-label); font-weight: 600;
+    padding: 3px 10px; flex-shrink: 0;
+  }
+  .menu-grid .tile .carry-inline, .menu-grid .tile .carry-mark { margin-top: 6px; }
 
   .menu-grid {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -1118,9 +1125,8 @@
 
     <div id="itemsList"></div>
 
-    <h2 class="mt">Random range</h2>
-    <p class="hint">Total dishes per generated day — required dishes are always included, extras fill up to Max.</p>
-    <div class="settings">
+    <!-- Extras are no longer generated, so the random range is unused; inputs stay hidden for saved settings. -->
+    <div class="settings" hidden>
       <div class="field">
         <label class="field-label" for="minCount">Min dishes / day</label>
         <input id="minCount" type="number" min="8" max="50" step="1">
@@ -1603,6 +1609,18 @@
     return n;
   }
 
+  function cloneEntry(e) {
+    const o = { id: e.id, role: e.role || 'extra' };
+    if (e.carry) o.carry = true;
+    if (typeof e.from === 'string') o.from = e.from;
+    return o;
+  }
+
+  function parseKey(key) {
+    const p = key.split('-').map(Number);
+    return new Date(p[0], p[1] - 1, p[2]);
+  }
+
   function roleDisplay(entry) {
     switch (entry.role) {
       case 'herheri': return 'Her heri';
@@ -1612,6 +1630,7 @@
       case 'main-groente': return 'Main groente';
       case 'side-groente': return 'Side groente';
       case 'nasi-bami': return 'Nasi / Bami';
+      case 'leftover': return 'Leftover';
       default: return itemCategory(entry.item);
     }
   }
@@ -1651,7 +1670,7 @@
     if (sectionKey === 'extra') {
       return 'extra';
     }
-    return null;
+    return null; // 'leftover' is filled by the carry-over toggle, not by dropping
   }
 
   /* ---------------- activity log ---------------- */
@@ -1758,10 +1777,12 @@
       Object.keys(data.schedule).forEach(k => {
         const v = data.schedule[k];
         if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Array.isArray(v)) {
-          const entries = v.filter(e => e && typeof e.id === 'string').map(e => ({
-            id: e.id,
-            role: typeof e.role === 'string' ? e.role : 'extra'
-          }));
+          const entries = v.filter(e => e && typeof e.id === 'string').map(e => {
+            const o = { id: e.id, role: typeof e.role === 'string' ? e.role : 'extra' };
+            if (e.carry === true) o.carry = true;
+            if (typeof e.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.from)) o.from = e.from;
+            return o;
+          });
           if (entries.length) sc[k] = entries;
         }
       });
@@ -1992,24 +2013,24 @@
 
   function peekDraftArray(key) {
     if (draftMenus.has(key)) {
-      return draftMenus.get(key).map(e => ({ id: e.id, role: e.role || 'extra' }));
+      return draftMenus.get(key).map(cloneEntry);
     }
     if (state.schedule[key]) {
-      return state.schedule[key].map(e => ({ id: e.id, role: e.role || 'extra' }));
+      return state.schedule[key].map(cloneEntry);
     }
     return [];
   }
 
   const ROLE_ORDER = {
     'herheri': 1, 'soup': 2, 'moksi': 3, 'curry': 4,
-    'nasi-bami': 5, 'extra': 6, 'main-groente': 7, 'side-groente': 8
+    'nasi-bami': 5, 'leftover': 5.5, 'extra': 6, 'main-groente': 7, 'side-groente': 8
   };
 
   function resolveEntries(raw) {
     if (!raw) return [];
     const byId = new Map(state.items.map(i => [i.id, i]));
     return raw
-      .map(e => ({ id: e.id, role: e.role || 'extra', item: byId.get(e.id) }))
+      .map(e => Object.assign(cloneEntry(e), { item: byId.get(e.id) }))
       .filter(e => e.item);
   }
 
@@ -2058,26 +2079,17 @@
     if (gr[1]) picks.push({ item: gr[1], role: 'side-groente' });
     if (gr[2]) picks.push({ item: gr[2], role: 'side-groente' });
 
-    const req = picks.length;
-    const minTotal = Math.max(state.settings.minCount, req);
-    const maxTotal = Math.max(state.settings.maxCount, minTotal);
-    const targetTotal = Math.min(all.length, randInt(minTotal, maxTotal));
-    const extraCount = Math.max(0, targetTotal - req);
-
-    if (extraCount > 0) {
-      const extraPool = all.filter(it => !used.has(it.id) && isExtraEligible(it));
-      pickFrom(extraPool, extraCount)
-        .forEach(it => picks.push({ item: it, role: 'extra' }));
-    }
-
+    // Extras are never generated: they are user input only (day view text box or drag and drop).
     return picks;
   }
 
   /* ---------------- draft / save lifecycle ---------------- */
 
   function generateDraft(key) {
+    // Leftovers carried in from yesterday survive regenerating.
+    const keep = (getRawEntries(key) || []).filter(e => e.role === 'leftover').map(cloneEntry);
     const picks = pickForDay();
-    draftMenus.set(key, rawFromPicks(picks));
+    draftMenus.set(key, keep.concat(rawFromPicks(picks)));
     editMode = false;
     renderCalendar();
   }
@@ -2086,7 +2098,7 @@
     if (!draftMenus.has(key)) {
       const saved = state.schedule[key];
       draftMenus.set(key, saved
-        ? saved.map(e => ({ id: e.id, role: e.role || 'extra' }))
+        ? saved.map(cloneEntry)
         : []);
     }
     return draftMenus.get(key);
@@ -2094,16 +2106,42 @@
 
   function saveDraft(key) {
     if (!draftMenus.has(key)) return;
-    const arr = draftMenus.get(key).map(e => ({ id: e.id, role: e.role || 'extra' }));
+    const arr = draftMenus.get(key).map(cloneEntry);
     logEvent('menu', arr.length
       ? (state.schedule[key] ? 'Updated' : 'Saved') + ' menu for ' + keyLabel(key) + ' · ' + arr.length + (arr.length === 1 ? ' dish' : ' dishes')
       : 'Removed menu for ' + keyLabel(key));
     if (arr.length) state.schedule[key] = arr;
     else delete state.schedule[key];
     draftMenus.delete(key);
+    syncCarryOver(key, arr.filter(e => e.carry));
     editMode = false;
     save();
     renderCalendar();
+  }
+
+  /* Dishes flagged "Leftover" in edit mode are copied into the next day's menu
+     (role 'leftover', from = this day). Re-saving replaces the earlier copies. */
+  function syncCarryOver(key, carried) {
+    const nextKey = toKey(addDays(parseKey(key), 1));
+    const apply = arr => {
+      const out = arr.filter(e => !(e.role === 'leftover' && e.from === key));
+      const have = new Set(out.map(e => e.id));
+      carried.forEach(e => {
+        if (!have.has(e.id)) { out.push({ id: e.id, role: 'leftover', from: key }); have.add(e.id); }
+      });
+      return out;
+    };
+    const before = (state.schedule[nextKey] || []).filter(e => e.role === 'leftover' && e.from === key).length;
+    if (!carried.length && !before && !draftMenus.has(nextKey)) return;
+
+    const nextSaved = apply(state.schedule[nextKey] || []);
+    if (nextSaved.length) state.schedule[nextKey] = nextSaved;
+    else delete state.schedule[nextKey];
+    if (draftMenus.has(nextKey)) draftMenus.set(nextKey, apply(draftMenus.get(nextKey)));
+    if (carried.length) {
+      logEvent('menu', 'Carried ' + carried.length + (carried.length === 1 ? ' leftover' : ' leftovers') +
+        ' from ' + keyLabel(key) + ' to ' + keyLabel(nextKey));
+    }
   }
 
   function discardDraft(key) {
@@ -2115,6 +2153,7 @@
   function removeSavedMenu(key) {
     if (state.schedule[key]) logEvent('menu', 'Removed menu for ' + keyLabel(key));
     delete state.schedule[key];
+    syncCarryOver(key, []);
     draftMenus.delete(key);
     editMode = false;
     save();
@@ -2689,7 +2728,7 @@
       requiredInfoEl.textContent = `You have ${total} dish${total === 1 ? '' : 'es'} but need ${r} for the full required structure. Some slots may be empty.`;
       requiredInfoEl.classList.add('warn');
     } else {
-      requiredInfoEl.textContent = `Required: Her heri, Soep, Moksi alesi, Curry, Nasi/Bami, 1 main + 2 side groenten = ${r} dishes. Extras are added randomly up to Max.`;
+      requiredInfoEl.textContent = `Required: Her heri, Soep, Moksi alesi, Curry, Nasi/Bami, 1 main + 2 side groenten = ${r} dishes. Extras are never generated: add them yourself in the day view.`;
       requiredInfoEl.classList.remove('warn');
     }
   }
@@ -3106,7 +3145,27 @@
 
   /* ---------------- day view ---------------- */
 
-  function renderEntriesBlock(entries, delayOffset, editable, onRemove) {
+  function carryControl(e, editable, onCarry) {
+    if (editable && onCarry) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'remove-inline carry-inline' + (e.carry ? ' on' : '');
+      b.textContent = e.carry ? 'Leftover ✓' : 'Leftover';
+      b.title = e.carry ? 'Will be carried to the next day. Click to undo.' : 'Carry this dish over to the next day';
+      b.setAttribute('aria-pressed', e.carry ? 'true' : 'false');
+      b.addEventListener('click', () => onCarry(e.id));
+      return b;
+    }
+    if (e.carry) {
+      const m = document.createElement('span');
+      m.className = 'carry-mark';
+      m.textContent = '→ next day';
+      return m;
+    }
+    return null;
+  }
+
+  function renderEntriesBlock(entries, delayOffset, editable, onRemove, onCarry) {
     const isGrid = state.settings.layout === 'grid';
 
     if (isGrid) {
@@ -3129,6 +3188,8 @@
         name.textContent = itemLabel(e.item);
         tile.appendChild(name);
 
+        const cc = carryControl(e, editable, onCarry);
+        if (cc) tile.appendChild(cc);
         if (editable) {
           const rm = document.createElement('button');
           rm.type = 'button';
@@ -3167,6 +3228,8 @@
 
       li.appendChild(main);
 
+      const cc = carryControl(e, editable, onCarry);
+      if (cc) li.appendChild(cc);
       if (editable) {
         const rm = document.createElement('button');
         rm.type = 'button';
@@ -3272,6 +3335,12 @@
         if (idx !== -1) arr.splice(idx, 1);
         renderCalendar();
       };
+      const onCarry = (id) => {
+        const arr = ensureDraft(key);
+        const entry = arr.find(e => e.id === id);
+        if (entry) { if (entry.carry) delete entry.carry; else entry.carry = true; }
+        renderCalendar();
+      };
 
       function addSection(title, sectionEntries, sectionKey) {
         const gEl = document.createElement('div');
@@ -3289,7 +3358,7 @@
           p.textContent = '—';
           gEl.appendChild(p);
         } else {
-          gEl.appendChild(renderEntriesBlock(sectionEntries, running, editMode, onRemove));
+          gEl.appendChild(renderEntriesBlock(sectionEntries, running, editMode, onRemove, onCarry));
           running += sectionEntries.length;
         }
         scroll.appendChild(gEl);
@@ -3305,13 +3374,18 @@
       ];
       vastOrder.forEach(({ role, tag }) => {
         (byRole.get(role) || []).forEach(e => {
-          vast.push({ id: e.id, item: e.item, tag, role });
+          vast.push({ id: e.id, item: e.item, tag, role, carry: e.carry });
         });
       });
       addSection('Vast menu', vast, 'vast');
 
+      const leftovers = (byRole.get('leftover') || []).map(e => ({
+        id: e.id, item: e.item, role: 'leftover', carry: e.carry
+      }));
+      if (leftovers.length) addSection('Leftovers from yesterday', leftovers, 'leftover');
+
       const extras = (byRole.get('extra') || []).map(e => ({
-        id: e.id, item: e.item, role: 'extra'
+        id: e.id, item: e.item, role: 'extra', carry: e.carry
       }));
 
       const extrasGroup = document.createElement('div');
@@ -3330,7 +3404,7 @@
       } else {
         const grouped = groupEntriesByCategory(extras);
         if (grouped.length === 1) {
-          extrasGroup.appendChild(renderEntriesBlock(grouped[0].entries, running, editMode, onRemove));
+          extrasGroup.appendChild(renderEntriesBlock(grouped[0].entries, running, editMode, onRemove, onCarry));
           running += grouped[0].entries.length;
         } else {
           grouped.forEach(g => {
@@ -3341,7 +3415,7 @@
             st.className = 'day-subgroup-title';
             st.textContent = g.category;
             sub.appendChild(st);
-            sub.appendChild(renderEntriesBlock(g.entries, running, editMode, onRemove));
+            sub.appendChild(renderEntriesBlock(g.entries, running, editMode, onRemove, onCarry));
             running += g.entries.length;
             extrasGroup.appendChild(sub);
           });
@@ -3350,8 +3424,8 @@
       scroll.appendChild(extrasGroup);
 
       const groente = [];
-      (byRole.get('main-groente') || []).forEach(e => groente.push({ id: e.id, item: e.item, tag: 'Main', role: 'main-groente' }));
-      (byRole.get('side-groente') || []).forEach(e => groente.push({ id: e.id, item: e.item, tag: 'Side', role: 'side-groente' }));
+      (byRole.get('main-groente') || []).forEach(e => groente.push({ id: e.id, item: e.item, tag: 'Main', role: 'main-groente', carry: e.carry }));
+      (byRole.get('side-groente') || []).forEach(e => groente.push({ id: e.id, item: e.item, tag: 'Side', role: 'side-groente', carry: e.carry }));
       addSection('Groenten', groente, 'groente');
     }
 
@@ -3551,6 +3625,9 @@
     [['herheri', 'Her heri'], ['soup', 'Soep'], ['moksi', 'Moksi'], ['curry', 'Curry'], ['nasi-bami', 'Nasi/Bami']]
       .forEach(([role, tag]) => (byRole.get(role) || []).forEach(e => vast.push({ tag, name: itemLabel(e.item) })));
     if (vast.length) sections.push({ title: 'Vast menu', groups: [{ rows: vast }] });
+
+    const left = (byRole.get('leftover') || []).map(e => ({ tag: 'Leftover', name: itemLabel(e.item) }));
+    if (left.length) sections.push({ title: 'Leftovers', groups: [{ rows: left }] });
 
     const extras = (byRole.get('extra') || []).map(e => ({ id: e.id, item: e.item, role: 'extra' }));
     if (extras.length) {
