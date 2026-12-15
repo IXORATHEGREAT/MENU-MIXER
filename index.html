@@ -119,9 +119,10 @@
   .menu-btn {
     position: absolute;
     left: 16px;
-    top: 50%;
+    top: calc(50% + env(safe-area-inset-top, 0px) / 2);
     transform: translateY(-50%);
-    padding: 8px 16px;
+    width: 40px; height: 40px;
+    padding: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -135,6 +136,14 @@
     transition: background 0.18s ease, box-shadow 0.18s ease;
   }
   .menu-btn:hover { background: var(--glass-3); }
+  /* hamburger: three bars drawn with one element and its pseudo-elements */
+  .burger, .burger::before, .burger::after {
+    display: block; width: 18px; height: 2px; border-radius: 2px;
+    background: var(--text); content: "";
+  }
+  .burger { position: relative; }
+  .burger::before { position: absolute; left: 0; top: -6px; }
+  .burger::after  { position: absolute; left: 0; top: 6px; }
 
   .app {
     flex: 1;
@@ -655,10 +664,7 @@
   .day-actions { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
   .empty { color: var(--muted); font-size: var(--fs-ui); margin: 6px 0; }
 
-  .day-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
-  .day-top .day-status { margin: 0; }
-  .btn.small { padding: 5px 14px; font-size: var(--fs-small); }
-  .day-status {
+    .day-status {
     display: inline-block;
     font-size: var(--fs-micro);
     font-weight: 800;
@@ -1099,7 +1105,8 @@
 
   /* ===== touch devices: bigger tap targets, no sticky hover ===== */
   @media (pointer: coarse) {
-    .btn, .nav-btn, .menu-btn { min-height: 40px; }
+    .btn, .nav-btn { min-height: 40px; }
+    .menu-btn { min-width: 44px; min-height: 44px; }
     .seg button { min-height: 36px; }
     .remove-inline { min-height: 32px; padding: 6px 12px; }
     .icon-btn { width: 40px; height: 40px; }
@@ -1137,9 +1144,9 @@
 
   /* ===== phones ===== */
   @media (max-width: 600px) {
-    header { padding: calc(7px + env(safe-area-inset-top, 0px)) 12px 7px; }
+    header { padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px; }
     header h1 { font-size: 1.35rem; }
-    .menu-btn { left: 10px; padding: 7px 14px; }
+    .menu-btn { left: 10px; }
     .app { padding: 8px 8px calc(10px + env(safe-area-inset-bottom, 0px)); }
     .panel { border-radius: 22px; padding: 10px; }
 
@@ -1225,7 +1232,7 @@
 <body>
 
 <header>
-  <button id="menuBtn" class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false">Menu</button>
+  <button id="menuBtn" class="menu-btn" type="button" aria-label="Open menu" aria-expanded="false"><span class="burger" aria-hidden="true"></span></button>
   <h1>Menu Mixer</h1>
 </header>
 
@@ -3649,23 +3656,10 @@
     const dirty = draftMenus.has(key);
     const saved = !!state.schedule[key];
 
-    // top row: draft/saved badge + a quick edit toggle (the bottom bar has one too, but it can be far down on a phone)
-    const topRow = document.createElement('div');
-    topRow.className = 'day-top';
     const status = document.createElement('p');
     status.className = 'day-status' + (dirty ? ' draft' : '');
     status.textContent = dirty ? 'Unsaved draft' : 'Saved menu';
-    topRow.appendChild(status);
-    const topEdit = document.createElement('button');
-    topEdit.type = 'button';
-    topEdit.className = 'btn ghost small';
-    topEdit.textContent = editMode ? 'Done editing' : 'Edit menu';
-    topEdit.addEventListener('click', () => {
-      editMode = !editMode;
-      renderCalendar();
-    });
-    topRow.appendChild(topEdit);
-    scroll.appendChild(topRow);
+    scroll.appendChild(status);
 
     const entries = sortedResolved(raw);
 
